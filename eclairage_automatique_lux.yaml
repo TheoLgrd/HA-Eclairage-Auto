@@ -197,7 +197,8 @@ variables:
   temperature_kelvin: !input temperature_kelvin
 
 triggers:
-  - trigger: state
+  - alias: Changement de la mesure en lux
+    trigger: state
     entity_id: !input capteur_lux
     to: null
     id: mesure_lux
@@ -255,13 +256,17 @@ actions:
         {{ {'allumer': temporisation_allumage, 'eteindre': temporisation_extinction}
            .get(commande, 0) | int }}
 
-  - condition: template
-    value_template: "{{ commande != 'aucune' }}"
-
-  - alias: Commencer le décompte quand la mesure entre dans la plage requise
+  - alias: Vérifier qu’au moins une lumière doit changer d’état
     condition: template
     value_template: >-
-      {% if delai == 0 or trigger is not defined or trigger.id | default('') != 'mesure_lux' %}
+      {% set etat_actuel = 'off' if commande == 'allumer' else 'on' %}
+      {{ commande != 'aucune' and lumieres | select('is_state', etat_actuel) | list | count > 0 }}
+
+  - alias: Laisser le décompte en cours continuer si la mesure reste dans la plage
+    condition: template
+    value_template: >-
+      {% if delai == 0 or trigger is not defined or trigger.id | default('') != 'mesure_lux'
+            or this.attributes.current | default(0) == 0 %}
         {{ true }}
       {% else %}
         {% set precedente = trigger.from_state.state if trigger.from_state else none %}

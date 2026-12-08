@@ -60,8 +60,9 @@ de leur lumière directe.
 | **Temporisation d’extinction** | À **30 s**, l’éclairement doit rester à **100 lx ou plus pendant 30 secondes d’affilée**. |
 
 Une mesure qui quitte la plage requise ou devient indisponible annule le
-décompte. Le délai repart à zéro à la prochaine entrée dans cette plage.
-Les variations qui restent du même côté du seuil laissent le décompte continuer.
+décompte. La prochaine mesure valide qui satisfait un seuil peut lancer un
+décompte si une lumière doit changer d’état. Les variations qui restent dans
+la plage requise laissent le décompte en cours continuer.
 `0` seconde, la valeur par défaut des deux réglages, applique le seuil
 immédiatement.
 
@@ -69,6 +70,17 @@ Le passage de la présence sur **OFF** éteint les lumières immédiatement.
 Au retour sur **ON**, si la pièce est déjà assez sombre, le délai d’allumage
 commence à ce moment-là. Un redémarrage de Home Assistant ou un rechargement
 de l’automatisation recommence le décompte si la mesure remplit la condition.
+
+## Vérifier le déclenchement
+
+Avec des seuils de **50 lx** et **100 lx**, essayez un passage de **75 à
+45 lx** pour l’allumage, puis de **75 à 105 lx** pour l’extinction. Attendez
+la temporisation configurée. Un passage de **65 à 75 lx** reste dans la
+plage où les lumières gardent leur état.
+
+Vérifiez que la valeur de l’entité choisie change bien dans **Outils de
+développement → États**, puis ouvrez les **Traces** de l’automatisation pour
+voir le déclencheur et l’étape atteinte. [Dépannage des automatisations Home Assistant](https://www.home-assistant.io/docs/automation/troubleshooting/)
 
 ## Présence facultative
 
