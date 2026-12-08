@@ -1,5 +1,5 @@
 blueprint:
-  name: Éclairage automatique selon les lux
+  name: Éclairage automatique
   description: |
     Pilote une ou plusieurs lumières à partir d'un capteur d'éclairement.
 
