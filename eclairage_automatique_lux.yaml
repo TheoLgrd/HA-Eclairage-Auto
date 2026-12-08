@@ -1,0 +1,249 @@
+blueprint:
+  name: Éclairage automatique selon les lux
+  description: |
+    Pilote une ou plusieurs lumières à partir d'un capteur d'éclairement.
+
+    **Exemple pour commencer.** Réglez l’allumage à **50 lx** et l’extinction
+    à **100 lx**. À 50 lx ou moins, les lumières s’allument. À 100 lx ou plus,
+    elles s’éteignent. Entre les deux, elles gardent leur état.
+    Le seuil d’extinction doit être supérieur au seuil d’allumage. Cet écart
+    évite les allers-retours quand la mesure fluctue légèrement.
+
+    Mesurez aussi les lux de nuit avec les lampes allumées. Si le capteur
+    indique 120 lx à cause des lampes, essayez un seuil d’extinction à 150 lx
+    ou placez le capteur à l’écart de leur lumière directe.
+
+    **Présence facultative.** Sur ON, les seuils s’appliquent normalement.
+    Sur OFF, les lampes sélectionnées s’éteignent et l’allumage automatique
+    est bloqué. Sans interrupteur, seuls les lux pilotent l’éclairage.
+
+    **Conseil.** Pour laisser [Adaptive Lighting](https://github.com/basnijholt/adaptive-lighting)
+    faire varier l’intensité et la température de blanc au fil de la journée,
+    associez-lui les mêmes lumières, laissez l’intensité sur 0 % et sélectionnez
+    « Aucun réglage de couleur ».
+  domain: automation
+  homeassistant:
+    min_version: "2024.10.0"
+  input:
+    capteur_lux:
+      name: Capteur d’éclairement
+      description: Choisissez un capteur dont la mesure est exprimée en lux (lx).
+      selector:
+        entity:
+          filter:
+            - domain: sensor
+              device_class: illuminance
+
+    lumieres:
+      name: Lumières à piloter
+      description: >-
+        Sélectionnez une ou plusieurs lumières. Pour adapter la couleur à
+        chaque ampoule, sélectionnez les ampoules individuellement.
+      selector:
+        entity:
+          multiple: true
+          filter:
+            - domain: light
+
+    seuil_allumage:
+      name: Seuil d’allumage
+      description: Les lumières s’allument à cette valeur ou en dessous. Exemple 50 lx.
+      selector:
+        number:
+          min: 0
+          step: any
+          mode: box
+          unit_of_measurement: lx
+
+    seuil_extinction:
+      name: Seuil d’extinction
+      description: >-
+        Les lumières s’éteignent à cette valeur ou au-dessus. Exemple 100 lx
+        pour un allumage à 50 lx. Entrez une valeur supérieure au seuil d’allumage
+        pour activer le pilotage par les lux.
+      selector:
+        number:
+          min: 0
+          step: any
+          mode: box
+          unit_of_measurement: lx
+
+    presence:
+      name: Présence (facultatif)
+      collapsed: true
+      input:
+        interrupteur_presence:
+          name: Interrupteur de présence
+          description: >-
+            Choisissez par exemple un interrupteur virtuel « Présence salon ».
+            ON autorise l’allumage s’il fait sombre. OFF éteint les lumières
+            et empêche l’allumage automatique. Laissez vide pour piloter
+            l’éclairage selon les lux à tout moment.
+          default: ""
+          selector:
+            entity:
+              filter:
+                - domain: input_boolean
+                - domain: switch
+                - domain: binary_sensor
+                  device_class:
+                    - occupancy
+                    - presence
+
+    apparence:
+      name: Réglages à l’allumage (facultatif)
+      collapsed: true
+      input:
+        intensite:
+          name: Intensité lumineuse
+          description: >-
+            Exemple 40 % pour un éclairage doux. Laissez 0 % pour ne pas imposer
+            d’intensité, notamment avec Adaptive Lighting.
+          default: 0
+          selector:
+            number:
+              min: 0
+              max: 100
+              step: 1
+              unit_of_measurement: "%"
+
+        mode_couleur:
+          name: Mode de couleur
+          description: >-
+            En mode RVB, une ampoule à blanc réglable utilise la température
+            choisie ci-dessous si elle ne propose pas de couleur. Une ampoule
+            à blanc fixe s’allume avec les réglages qu’elle prend en charge.
+          default: aucun
+          selector:
+            select:
+              options:
+                - value: aucun
+                  label: Aucun réglage de couleur
+                - value: rvb
+                  label: Couleur RVB, avec température de blanc en repli
+                - value: temperature
+                  label: Température de blanc
+
+        couleur_rvb:
+          name: Couleur RVB
+          description: Choisissez la couleur à appliquer en mode RVB.
+          default: [255, 170, 90]
+          selector:
+            color_rgb: {}
+
+        temperature_kelvin:
+          name: Température de blanc
+          description: >-
+            Utilisée en mode température ou comme repli en mode RVB.
+            Essayez 2 700 K pour un blanc chaud ou 4 000 K pour un blanc neutre.
+          default: 3000
+          selector:
+            color_temp:
+              unit: kelvin
+              min: 1000
+              max: 10000
+
+mode: queued
+max_exceeded: silent
+
+trigger_variables:
+  presence_entite: !input interrupteur_presence
+
+variables:
+  capteur_lux: !input capteur_lux
+  lumieres: !input lumieres
+  seuil_allumage: !input seuil_allumage
+  seuil_extinction: !input seuil_extinction
+  intensite: !input intensite
+  mode_couleur: !input mode_couleur
+  couleur_rvb: !input couleur_rvb
+  temperature_kelvin: !input temperature_kelvin
+
+triggers:
+  - trigger: state
+    entity_id: !input capteur_lux
+    to: null
+
+  - trigger: template
+    value_template: "{{ presence_entite and is_state(presence_entite, 'on') }}"
+
+  - trigger: template
+    value_template: "{{ presence_entite and is_state(presence_entite, 'off') }}"
+
+  - trigger: state
+    entity_id: !input lumieres
+    to: "on"
+    id: lampe_allumee
+
+  - trigger: state
+    entity_id: !input lumieres
+    from: ["unknown", "unavailable"]
+    to: ["on", "off"]
+
+  - trigger: homeassistant
+    event: start
+
+  - trigger: event
+    event_type: automation_reloaded
+
+conditions:
+  - alias: Surveiller les allumages des lampes seulement en cas d’absence
+    condition: template
+    value_template: >-
+      {{ trigger is not defined or trigger.id | default('') != 'lampe_allumee'
+         or (presence_entite and is_state(presence_entite, 'off')) }}
+
+actions:
+  - variables:
+      mesure: "{{ states(capteur_lux) }}"
+      presence_etat: "{{ states(presence_entite) if presence_entite else 'on' }}"
+      seuils_valides: "{{ seuil_allumage | float < seuil_extinction | float }}"
+      lampes_allumees: "{{ lumieres | select('is_state', 'on') | list }}"
+
+  - choose:
+      - alias: Éteindre en cas d’absence ou si la lumière ambiante suffit
+        conditions:
+          - condition: template
+            value_template: >-
+              {{ lampes_allumees | count > 0 and
+                 (presence_etat == 'off' or
+                  (seuils_valides and is_number(mesure) and
+                   mesure | float >= seuil_extinction | float)) }}
+        sequence:
+          - action: light.turn_off
+            target:
+              entity_id: "{{ lampes_allumees }}"
+
+      - alias: Allumer s’il fait sombre et que la présence l’autorise
+        conditions:
+          - condition: template
+            value_template: >-
+              {{ presence_etat == 'on' and seuils_valides and
+                 is_number(mesure) and mesure | float <= seuil_allumage | float }}
+        sequence:
+          - repeat:
+              for_each: "{{ lumieres | select('is_state', 'off') | list }}"
+              sequence:
+                - action: light.turn_on
+                  continue_on_error: true
+                  target:
+                    entity_id: "{{ repeat.item }}"
+                  data: >-
+                    {% set modes = state_attr(repeat.item, 'supported_color_modes') or [] %}
+                    {% set modes_couleur = ['hs', 'xy', 'rgb', 'rgbw', 'rgbww'] %}
+                    {% set compatible_rvb = modes | select('in', modes_couleur) | list | count > 0 %}
+                    {% set parametres = {} %}
+                    {% if intensite | int > 0 and
+                          modes | select('in', modes_couleur + ['brightness', 'color_temp', 'white']) | list | count > 0 %}
+                      {% set parametres = dict(parametres, brightness_pct=intensite | int) %}
+                    {% endif %}
+                    {% if mode_couleur == 'rvb' and compatible_rvb %}
+                      {% set parametres = dict(parametres, rgb_color=couleur_rvb) %}
+                    {% elif (mode_couleur in ['rvb', 'temperature'] and 'color_temp' in modes)
+                         or (mode_couleur == 'temperature' and compatible_rvb) %}
+                      {% set minimum = state_attr(repeat.item, 'min_color_temp_kelvin') | int(1000) %}
+                      {% set maximum = state_attr(repeat.item, 'max_color_temp_kelvin') | int(10000) %}
+                      {% set kelvin = [[temperature_kelvin | int, minimum] | max, maximum] | min %}
+                      {% set parametres = dict(parametres, color_temp_kelvin=kelvin) %}
+                    {% endif %}
+                    {{ parametres }}
