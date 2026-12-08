@@ -9,13 +9,18 @@ blueprint:
     Le seuil d’extinction doit être supérieur au seuil d’allumage. Cet écart
     évite les allers-retours quand la mesure fluctue légèrement.
 
+    **Temporisations facultatives.** Essayez 10 secondes à l’allumage et
+    30 secondes à l’extinction. La mesure doit rester du bon côté du seuil
+    pendant toute la durée. Si elle en sort ou devient indisponible, le
+    décompte s’annule. À 0 seconde, l’action par les lux est immédiate.
+
     Mesurez aussi les lux de nuit avec les lampes allumées. Si le capteur
     indique 120 lx à cause des lampes, essayez un seuil d’extinction à 150 lx
     ou placez le capteur à l’écart de leur lumière directe.
 
     **Présence facultative.** Sur ON, les seuils s’appliquent normalement.
-    Sur OFF, les lampes sélectionnées s’éteignent et l’allumage automatique
-    est bloqué. Sans interrupteur, seuls les lux pilotent l’éclairage.
+    Sur OFF, les lampes sélectionnées s’éteignent immédiatement et l’allumage
+    automatique est bloqué. Sans interrupteur, seuls les lux pilotent l’éclairage.
 
     **Conseil.** Pour laisser [Adaptive Lighting](https://github.com/basnijholt/adaptive-lighting)
     faire varier l’intensité et la température de blanc au fil de la journée,
@@ -67,6 +72,36 @@ blueprint:
           step: any
           mode: box
           unit_of_measurement: lx
+
+    temporisations:
+      name: Temporisations (facultatif)
+      collapsed: true
+      input:
+        temporisation_allumage:
+          name: Temporisation d’allumage
+          description: >-
+            La mesure doit rester au seuil d’allumage ou en dessous pendant
+            ce nombre de secondes. Exemple 10 s. À 0 s, l’allumage est immédiat.
+          default: 0
+          selector:
+            number:
+              min: 0
+              step: 1
+              mode: box
+              unit_of_measurement: s
+
+        temporisation_extinction:
+          name: Temporisation d’extinction
+          description: >-
+            La mesure doit rester au seuil d’extinction ou au-dessus pendant
+            ce nombre de secondes. Exemple 30 s. À 0 s, l’extinction est immédiate.
+          default: 0
+          selector:
+            number:
+              min: 0
+              step: 1
+              mode: box
+              unit_of_measurement: s
 
     presence:
       name: Présence (facultatif)
@@ -143,7 +178,7 @@ blueprint:
               min: 1000
               max: 10000
 
-mode: queued
+mode: parallel
 max_exceeded: silent
 
 trigger_variables:
@@ -154,6 +189,8 @@ variables:
   lumieres: !input lumieres
   seuil_allumage: !input seuil_allumage
   seuil_extinction: !input seuil_extinction
+  temporisation_allumage: !input temporisation_allumage
+  temporisation_extinction: !input temporisation_extinction
   intensite: !input intensite
   mode_couleur: !input mode_couleur
   couleur_rvb: !input couleur_rvb
@@ -163,6 +200,7 @@ triggers:
   - trigger: state
     entity_id: !input capteur_lux
     to: null
+    id: mesure_lux
 
   - trigger: template
     value_template: "{{ presence_entite and is_state(presence_entite, 'on') }}"
@@ -198,6 +236,64 @@ actions:
       mesure: "{{ states(capteur_lux) }}"
       presence_etat: "{{ states(presence_entite) if presence_entite else 'on' }}"
       seuils_valides: "{{ seuil_allumage | float < seuil_extinction | float }}"
+      commande: >-
+        {% if presence_etat == 'off' %}
+          absence
+        {% elif seuils_valides and is_number(mesure) %}
+          {% if mesure | float >= seuil_extinction | float %}
+            eteindre
+          {% elif presence_etat == 'on' and mesure | float <= seuil_allumage | float %}
+            allumer
+          {% else %}
+            aucune
+          {% endif %}
+        {% else %}
+          aucune
+        {% endif %}
+      seuil: "{{ (seuil_allumage if commande == 'allumer' else seuil_extinction) | float }}"
+      delai: >-
+        {{ {'allumer': temporisation_allumage, 'eteindre': temporisation_extinction}
+           .get(commande, 0) | int }}
+
+  - condition: template
+    value_template: "{{ commande != 'aucune' }}"
+
+  - alias: Commencer le décompte quand la mesure entre dans la plage requise
+    condition: template
+    value_template: >-
+      {% if delai == 0 or trigger is not defined or trigger.id | default('') != 'mesure_lux' %}
+        {{ true }}
+      {% else %}
+        {% set precedente = trigger.from_state.state if trigger.from_state else none %}
+        {{ not is_number(precedente) or
+           (commande == 'allumer' and precedente | float > seuil) or
+           (commande == 'eteindre' and precedente | float < seuil) }}
+      {% endif %}
+
+  - if:
+      - condition: template
+        value_template: "{{ delai > 0 }}"
+    then:
+      - alias: Attendre le délai ou l’interruption de la condition
+        wait_template: >-
+          {% set lux = states(capteur_lux) %}
+          {% if not is_number(lux) %}
+            {{ true }}
+          {% elif commande == 'allumer' %}
+            {{ lux | float > seuil or
+               (presence_entite and not is_state(presence_entite, 'on')) }}
+          {% else %}
+            {{ lux | float < seuil }}
+          {% endif %}
+        timeout:
+          seconds: "{{ delai }}"
+      - if:
+          - condition: template
+            value_template: "{{ wait.completed }}"
+        then:
+          - stop: La condition a cessé d’être remplie avant la fin du délai.
+
+  - variables:
       lampes_allumees: "{{ lumieres | select('is_state', 'on') | list }}"
 
   - choose:
@@ -205,10 +301,7 @@ actions:
         conditions:
           - condition: template
             value_template: >-
-              {{ lampes_allumees | count > 0 and
-                 (presence_etat == 'off' or
-                  (seuils_valides and is_number(mesure) and
-                   mesure | float >= seuil_extinction | float)) }}
+              {{ commande in ['absence', 'eteindre'] and lampes_allumees | count > 0 }}
         sequence:
           - action: light.turn_off
             target:
@@ -218,8 +311,7 @@ actions:
         conditions:
           - condition: template
             value_template: >-
-              {{ presence_etat == 'on' and seuils_valides and
-                 is_number(mesure) and mesure | float <= seuil_allumage | float }}
+              {{ commande == 'allumer' and (not presence_entite or is_state(presence_entite, 'on')) }}
         sequence:
           - repeat:
               for_each: "{{ lumieres | select('is_state', 'off') | list }}"

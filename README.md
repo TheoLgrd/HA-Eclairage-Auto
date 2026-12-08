@@ -9,12 +9,13 @@ en lux et au moins une entité de type `light`.
 
 ## Installation
 
-[![Import to HA](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprints/ "Ouvrir les blueprints dans Home Assistant")
+[![Import to HA](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fraw.githubusercontent.com%2FTheoLgrd%2FHA-Eclairage-Auto%2Frefs%2Fheads%2Fmain%2Feclairage_automatique_lux.yaml)
 
-Ce bouton ouvre l’onglet **Blueprints** de votre instance. L’import direct
-depuis cet onglet nécessite une URL du fichier YAML accessible par Home
-Assistant. Pour installer le fichier local fourni avec ce guide, suivez
-les étapes ci-dessous.
+Ce bouton ouvre la fenêtre d’import de votre instance Home Assistant avec le
+fichier YAML de GitHub déjà sélectionné. Cliquez sur **Aperçu**, puis sur
+**Importer**. Créez ensuite une automatisation depuis le blueprint importé.
+
+### Installation manuelle
 
 1. Récupérez le fichier [eclairage_automatique_lux.yaml](./eclairage_automatique_lux.yaml).
 2. Dans le dossier de configuration de Home Assistant, à côté de
@@ -51,6 +52,24 @@ capteur de nuit, lampes allumées. S’il monte à **120 lx** à cause de leur
 lumière, essayez un seuil d’extinction à **150 lx** ou éloignez le capteur
 de leur lumière directe.
 
+## Temporisations facultatives
+
+| Réglage | Exemple avec des seuils de 50 et 100 lx |
+|---|---|
+| **Temporisation d’allumage** | À **10 s**, l’éclairement doit rester à **50 lx ou moins pendant 10 secondes d’affilée**. |
+| **Temporisation d’extinction** | À **30 s**, l’éclairement doit rester à **100 lx ou plus pendant 30 secondes d’affilée**. |
+
+Une mesure qui quitte la plage requise ou devient indisponible annule le
+décompte. Le délai repart à zéro à la prochaine entrée dans cette plage.
+Les variations qui restent du même côté du seuil laissent le décompte continuer.
+`0` seconde, la valeur par défaut des deux réglages, applique le seuil
+immédiatement.
+
+Le passage de la présence sur **OFF** éteint les lumières immédiatement.
+Au retour sur **ON**, si la pièce est déjà assez sombre, le délai d’allumage
+commence à ce moment-là. Un redémarrage de Home Assistant ou un rechargement
+de l’automatisation recommence le décompte si la mesure remplit la condition.
+
 ## Présence facultative
 
 Dans **Présence**, vous pouvez sélectionner un interrupteur `switch`, un
@@ -60,7 +79,7 @@ exemple d’indiquer votre présence depuis le tableau de bord. [Créer un inter
 
 | État de la présence | Effet |
 |---|---|
-| **ON** | Les seuils en lux s’appliquent. Au retour, les lampes s’allument si la pièce est déjà assez sombre. |
+| **ON** | Les seuils en lux et leurs temporisations s’appliquent. |
 | **OFF** | Les lampes sélectionnées s’éteignent, y compris si elles sont allumées manuellement pendant l’absence. Cette règle s’applique même si le capteur de lux est indisponible. |
 | **Inconnu ou indisponible** | L’allumage automatique attend le retour de l’état ON. Une mesure suffisamment haute peut toujours éteindre les lampes. |
 | **Champ laissé vide** | Seule la mesure en lux pilote l’éclairage. |
